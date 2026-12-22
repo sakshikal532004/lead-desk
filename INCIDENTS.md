@@ -1,0 +1,68 @@
+\# Incidents
+
+
+
+\## 1. Notes show up empty after migration (problem 5)
+
+
+
+\*\*How I found it:\*\*
+
+1\. In the browser, I opened Diya Pillai's lead. The note had an author and date but no text.
+
+2\. I used a Node command with `node:sqlite` to read the notes table. `body` still had the text, but `content` was null.
+
+3\. I checked the update query in `server/migrations/003\_notes\_content.sql`.
+
+
+
+```bash
+
+node -e "const {DatabaseSync}=require('node:sqlite');console.table(new DatabaseSync('data/lead-desk.db').prepare('select id, body, content from notes limit 5').all())"
+
+```
+
+
+
+\*\*Cause:\*\* Migration 003 added the `content` column, so it was null in every old row. But the update had `WHERE content IS NOT NULL`, so it matched no rows and nothing was copied.
+
+
+
+\*\*Fix:\*\* I added migration 004, which copies `body` into `content` where `content` is null. I did not edit 003 because it has already run in production.
+
+
+
+\*\*Test:\*\* test/notes.test.js adds an old note before 003 runs, then checks that its text is in `content`. It failed before the fix and passes now. I ran it with `npm test`, then applied the fix with `npm run migrate`.
+
+
+
+\*\*Other change:\*\* `npm test` failed on Node 22 with `node --test test/`, so I changed the script in package.json to `node --test`.
+
+
+
+
+
+\## 2. Sales manager can see Accounts leads (problem 4)
+
+
+
+\*\*How I found it:\*\* I signed in as Ravi Menon (sales manager) and opened the leads list. It showed accounts leads too (400 leads in total). Then I checked `server/lib/access.js` and the lead routes in `server/app.js`.
+
+
+
+\*\*Cause:\*\* `leadScope` gave managers the same `1 = 1` filter as admins. Also, the lead detail and add note routes did not check access, so any lead could be opened by its id.
+
+
+
+\*\*Fix:\*\* Managers now see only their own team (266 leads for Ravi). The detail and add note routes also use `leadScope`, and return 404 for leads the user cannot access.
+
+
+
+\*\*Test:\*\* test/access.test.js checks the list, detail and note routes as a sales manager with an accounts lead. It failed without the fix and passes with it.
+
+
+
+
+
+
+
