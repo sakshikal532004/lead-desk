@@ -112,5 +112,21 @@ node -e "const {DatabaseSync}=require('node:sqlite');console.table(new DatabaseS
 
 
 
+\## 5. Leads today counter drops to zero (problem 2)
 
+
+
+\*\*How I found it:\*\* I checked how `/api/stats` gets its number and saw it was a variable in `server/app.js`. The README says the live site runs several copies of the API.
+
+
+
+\*\*Cause:\*\* Each server copy kept its own counter in memory. A new or restarted copy started from zero. It works on a laptop because there is only one copy.
+
+
+
+\*\*Fix:\*\* The counter is now counted from the leads table, starting at midnight IST.
+
+
+
+\*\*Test:\*\* test/counter.test.js creates a lead on one server copy and reads the count from a second one.
 
