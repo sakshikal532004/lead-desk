@@ -64,5 +64,27 @@ node -e "const {DatabaseSync}=require('node:sqlite');console.table(new DatabaseS
 
 
 
+\## 3. Duplicate leads and thank-you emails (problem 6)
+
+
+
+\*\*How I found it:\*\* I set the network to slow in DevTools and tapped Send several times on the enquiry form. The same lead showed up more than once. Then I checked the POST /api/leads route.
+
+
+
+\*\*Cause:\*\* The form sends a `submission\_id`, but the server never checked it. It also sent the email before saving, so every tap sent an email and saved a new lead.
+
+
+
+\*\*Fix:\*\* Migration 005 adds a unique index on `submission\_id` (it first clears the id from old duplicates, without deleting any lead). The route now saves first and sends the email only if a new lead was inserted. The database blocks duplicates even with several server copies.
+
+
+
+\*\*Limitation:\*\* If the email fails after the lead is saved, a retry will not send it again.
+
+
+
+\*\*Test:\*\* test/duplicate.test.js sends the same form twice at the same time and expects one lead and one email.
+
 
 
