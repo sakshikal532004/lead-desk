@@ -9,10 +9,6 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
   const app = express();
   app.use(express.json());
 
-  // Counter for the dashboard. Reset when the day changes.
-  let leadsToday = 0;
-  let counterDay = clock().toDateString();
-
   function currentUser(req) {
     const id = Number(req.get('x-user-id'));
     if (!id) return null;
@@ -33,7 +29,6 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
   });
 
   // Public enquiry form.
-    // Public enquiry form.
   app.post('/api/leads', async (req, res) => {
     const { name, email, phone, message, team, submission_id } = req.body ?? {};
     if (!name?.trim() || !email?.includes('@') || !message?.trim()) {
@@ -55,12 +50,6 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
       return res.status(200).json({ id: existing.id });
     }
 
-    if (clock().toDateString() !== counterDay) {
-      counterDay = clock().toDateString();
-      leadsToday = 0;
-    }
-    leadsToday += 1;
-
     // 3. New lead: now send the email.
     await mailer.send({
       to: email,
@@ -71,11 +60,16 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
     res.status(201).json({ id: Number(result.lastInsertRowid) });
   });
 
+  // Counted from the database, so every server copy gives the same number.
   app.get('/api/stats', (req, res) => {
-    res.json({ leadsToday });
+    // "Today" starts at midnight in India, whatever timezone the server is in.
+    const istDate = new Date(clock().getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const start = new Date(`${istDate}T00:00:00+05:30`).toISOString();
+    const { count } = db.prepare('SELECT COUNT(*) AS count FROM leads WHERE created_at >= ?').get(start);
+    res.json({ leadsToday: count });
   });
 
-   app.get('/api/leads', requireUser, (req, res) => {
+  app.get('/api/leads', requireUser, (req, res) => {
     const scope = leadScope(req.user);
     // One query for everything, instead of two extra queries per lead.
     const rows = db
@@ -93,7 +87,9 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
 
   app.get('/api/leads/:id', requireUser, (req, res) => {
     const scope = leadScope(req.user);
-    const lead = db.prepare(`SELECT * FROM leads WHERE id = ? AND    ${scope.where}`).get(Number(req.params.id), ...scope.params);
+    const lead = db
+      .prepare(`SELECT * FROM leads WHERE id = ? AND ${scope.where}`)
+      .get(Number(req.params.id), ...scope.params);
     if (!lead) return res.status(404).json({ error: 'Lead not found' });
 
     const notes = db
@@ -111,7 +107,9 @@ export function createApp({ db, mailer = createMailer(db), clock = () => new Dat
     const text = req.body?.text?.trim();
     if (!text) return res.status(400).json({ error: 'Note text is required' });
     const scope = leadScope(req.user);
-    const lead = db.prepare(`SELECT id FROM leads WHERE id = ? AND ${scope.where}`).get(Number(req.params.id), ...scope.params);
+    const lead = db
+      .prepare(`SELECT id FROM leads WHERE id = ? AND ${scope.where}`)
+      .get(Number(req.params.id), ...scope.params);
     if (!lead) return res.status(404).json({ error: 'Lead not found' });
 
     const result = db
