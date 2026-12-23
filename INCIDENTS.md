@@ -88,3 +88,29 @@ node -e "const {DatabaseSync}=require('node:sqlite');console.table(new DatabaseS
 
 
 
+
+
+\## 4. Leads list is slow (problem 3)
+
+
+
+\*\*How I found it:\*\* I read the GET /api/leads route and saw database queries inside a loop. My test counted 42 queries for 20 leads.
+
+
+
+\*\*Cause:\*\* For every lead, the route ran one query for the owner name and one for the notes count. With 400 leads that is about 800 queries, and each takes about 10 ms in production.
+
+
+
+\*\*Fix:\*\* The route now gets leads, owner names and notes counts in one query. Migration 006 adds an index on `notes(lead\_id)` so counting notes stays fast.
+
+
+
+\*\*Test:\*\* test/performance.test.js checks that the list uses 3 queries or fewer and still returns the owner name and notes count.
+
+
+
+
+
+
+
